@@ -1,267 +1,111 @@
 import streamlit as st
-import cv2
+from PIL import Image
 import tempfile
 import os
-import pandas as pd
-from PIL import Image
+from pathlib import Path
+import cv2
 
-from animal_detection import detect_animals
-import animal_detection
-
-st.write(animal_detection.__file__)
+from animal_detection import AnimalDetector
 from video_detection import process_video
-from utils import load_image, convert_to_rgb
-from carnivore_counter import generate_summary, get_alert_message
 
-st.set_page_config(
-    page_title="Animal Detection Model",
-    page_icon="🐾",
-    layout="wide"
-)
-
+st.set_page_config(page_title="Animal Detection", page_icon="🐾", layout="wide")
 st.title("🐾 Animal Detection Model")
+st.caption("Detect multiple animals in images and videos, classify species, and highlight carnivores.")
 
-st.markdown("""
-This application detects multiple animals from **images** and **videos**.
+@st.cache_resource
+def load_detector():
+    # Uses YOLOv8 nano COCO weights. The first run downloads yolov8n.pt.
+    return AnimalDetector()
 
-### Features
+try:
+    detector = load_detector()
+except Exception as exc:
+    st.error(f"Could not load the detection model: {exc}")
+    st.info("Check your internet connection on the first run and install requirements.txt.")
+    st.stop()
 
-- Multiple Animal Detection
-- Carnivores highlighted in Red
-- Other Animals highlighted in Green
-- Detection Summary
-- Animal Count
-- Confidence Score
-- Download Processed Result
-""")
+st.sidebar.header("Detection settings")
+conf = st.sidebar.slider("Confidence threshold", 0.10, 0.90, 0.35, 0.05)
+st.sidebar.caption("Higher confidence reduces weak detections but may miss some animals.")
 
-mode = st.sidebar.radio(
-    "Choose Detection Mode",
-    ["Image Detection", "Video Detection"]
-)
+mode = st.radio("Choose input type", ["Image", "Video"], horizontal=True)
 
-st.sidebar.markdown("---")
-
-st.sidebar.info(
-"""
-Supported Animals
-
-🐻 Bear
-
-🐱 Cat
-
-🐶 Dog
-
-🐄 Cow
-
-🐎 Horse
-
-🐘 Elephant
-
-🦓 Zebra
-
-🐦 Bird
-"""
-)
-# ======================================================
-# IMAGE DETECTION
-# ======================================================
-# ======================================================
-# IMAGE DETECTION
-# ======================================================
-
-if mode == "Image Detection":
-
-    uploaded_image = st.file_uploader(
-        "Upload an Animal Image",
-        type=["jpg", "jpeg", "png"]
-    )
-
-    if uploaded_image is not None:
-
-        image = load_image(uploaded_image)
-
-        col1, col2 = st.columns(2)
-
-        with col1:
-            st.subheader("Original Image")
-            st.image(
-                convert_to_rgb(image),
-                use_container_width=True
+if mode == "Image":
+    uploaded = st.file_uploader("Upload an image", type=["jpg", "jpeg", "png", "bmp", "webp"])
+    if uploaded:
+        image = Image.open(uploaded).convert("RGB")
+        left, right = st.columns(2)
+        with left:
+            st.subheader("Input preview")
+            st.image(image, use_container_width=True)
+        with st.spinner("Detecting animals..."):
+            annotated, detections = detector.detect_image(image, conf)
+        with right:
+            st.subheader("Detection preview")
+            st.image(annotated, use_container_width=True)
+        summary = detector.summarize(detections)
+        st.subheader("Detection summary")
+        a, b, c = st.columns(3)
+        a.metric("Animals detected", summary["total"])
+        b.metric("Carnivores detected", summary["carnivores"])
+        c.metric("Other animals", summary["other"])
+        if summary["carnivores"]:
+            st.warning(f"⚠️ {summary['carnivores']} carnivorous animal(s) detected: {', '.join(summary['carnivore_names'])}")
+        else:
+            st.success("No carnivorous animals detected in this image.")
+        if detections:
+            st.dataframe(
+                [{"Species": d["name"], "Type": d["type"], "Confidence": f'{d["confidence"]:.1%}'}
+                 for d in detections],
+                use_container_width=True, hide_index=True
             )
+        else:
+            st.info("No supported animals were detected. Try another image or lower the confidence threshold.")
+        from utils import image_to_bytes
+        st.download_button("Download annotated image", image_to_bytes(annotated), "animal_detection_result.jpg", "image/jpeg")
 
-        if st.button("Detect Animals", use_container_width=True):
-
-            with st.spinner("Detecting animals..."):
-
-                (
-                    output,
-                    total_animals,
-                    carnivore_count,
-                    detected_animals,
-                    detection_details,
-                    animal_count,
-                    confidence_scores
-                ) = detect_animals(image)
-
-                if confidence_scores:
-                    avg_confidence = (
-                        sum(confidence_scores) / len(confidence_scores)
-                    ) * 100
+else:
+    uploaded = st.file_uploader("Upload a video", type=["mp4", "avi", "mov", "mkv"])
+    if uploaded:
+        st.subheader("Input video preview")
+        st.video(uploaded.getvalue())
+        if st.button("▶ Detect animals in video", type="primary"):
+            suffix = Path(uploaded.name).suffix or ".mp4"
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as in_file:
+                in_file.write(uploaded.getvalue())
+                input_path = in_file.name
+            output_path = str(Path(tempfile.gettempdir()) / f"animal_result_{Path(uploaded.name).stem}.mp4")
+            progress = st.progress(0)
+            status = st.empty()
+            try:
+                result = process_video(
+                    detector, input_path, output_path, conf,
+                    progress_callback=lambda value, message: (progress.progress(value), status.info(message))
+                )
+                st.subheader("Detection preview")
+                with open(output_path, "rb") as f:
+                    video_bytes = f.read()
+                st.video(video_bytes)
+                st.download_button("Download annotated video", video_bytes, "animal_detection_result.mp4", "video/mp4")
+                st.subheader("Video summary")
+                x, y, z = st.columns(3)
+                x.metric("Total animal detections", result["total"])
+                y.metric("Carnivore detections", result["carnivores"])
+                z.metric("Frames processed", result["frames"])
+                if result["carnivores"]:
+                    st.warning(f"⚠️ Carnivores detected in the video: {result['carnivores']} detection(s).")
                 else:
-                    avg_confidence = 0
+                    st.success("No carnivorous animals were detected in the processed video.")
+                if result["species_counts"]:
+                    st.write("Species detections:", result["species_counts"])
+            except Exception as exc:
+                st.error(f"Video processing failed: {exc}")
+            finally:
+                for path in (input_path,):
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
 
-            with col2:
-                st.subheader("Detection Result")
-                st.image(
-                    convert_to_rgb(output),
-                    use_container_width=True
-                )
-
-            st.success("Detection Completed Successfully!")
-
-            st.divider()
-
-            c1, c2, c3, c4 = st.columns(4)
-
-            with c1:
-                st.metric("Total Animals", total_animals)
-
-            with c2:
-                st.metric("Carnivores", carnivore_count)
-
-            with c3:
-                st.metric(
-                    "Other Animals",
-                    total_animals - carnivore_count
-                )
-
-            with c4:
-                st.metric(
-                    "Avg Confidence",
-                    f"{avg_confidence:.2f}%"
-                )
-
-            st.divider()
-
-            summary = generate_summary(
-                total_animals,
-                carnivore_count
-            )
-
-            st.success(summary)
-
-            alert = get_alert_message(carnivore_count)
-
-            if carnivore_count > 0:
-                st.error(alert)
-            else:
-                st.success(alert)
-
-            st.divider()
-
-            st.subheader("Detected Animals")
-
-            if len(detected_animals) == 0:
-
-                st.warning("No animals detected.")
-
-            else:
-
-                df = pd.DataFrame(detection_details)
-
-                st.dataframe(
-                    df,
-                    use_container_width=True,
-                    hide_index=True
-                )
-
-                st.subheader("Animal Count")
-
-                count_df = pd.DataFrame(
-                    list(animal_count.items()),
-                    columns=["Animal", "Count"]
-                )
-
-                st.dataframe(
-                    count_df,
-                    use_container_width=True,
-                    hide_index=True
-                )
-
-            st.divider()
-
-            save_path = "detected_animals.jpg"
-
-            cv2.imwrite(save_path, output)
-
-            with open(save_path, "rb") as file:
-
-                st.download_button(
-                    label="Download Processed Image",
-                    data=file,
-                    file_name="animal_detection_result.jpg",
-                    mime="image/jpeg",
-                    use_container_width=True
-                )
-# ======================================================
-# VIDEO DETECTION
-# ======================================================
-
-elif mode == "Video Detection":
-
-    uploaded_video = st.file_uploader(
-        "Upload Animal Video",
-        type=["mp4", "avi", "mov"]
-    )
-
-    if uploaded_video is not None:
-
-        st.subheader("Original Video")
-
-        st.video(uploaded_video)
-
-        if st.button("Detect Animals in Video", use_container_width=True):
-
-            with st.spinner("Processing video..."):
-
-                temp_input = tempfile.NamedTemporaryFile(
-                    delete=False,
-                    suffix=".mp4"
-                )
-
-                temp_input.write(uploaded_video.read())
-                temp_input.close()
-
-                output_video = "processed_video.mp4"
-
-                process_video(
-                    temp_input.name,
-                    output_video
-                )
-
-            st.success("Video Detection Completed Successfully!")
-
-            st.divider()
-
-            st.subheader("Processed Video")
-
-            st.video(output_video)
-
-            with open(output_video, "rb") as file:
-
-                st.download_button(
-
-                    label="Download Processed Video",
-
-                    data=file,
-
-                    file_name="animal_detection_video.mp4",
-
-                    mime="video/mp4",
-
-                    use_container_width=True
-
-                )
-
-            os.remove(temp_input.name)
+st.divider()
+st.caption("Note: This starter implementation uses pretrained COCO classes. It detects supported animal categories, not every animal species. Model predictions can be incorrect; review results before using them.")
