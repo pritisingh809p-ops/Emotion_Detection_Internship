@@ -51,3 +51,16 @@ The detector uses pretrained YOLOv8n weights and does not train a new detector f
 
 ## 11. Conclusion
 The project demonstrates an end-to-end image-based traffic analysis workflow using object detection, colour estimation, annotation and a Streamlit GUI. It provides car and people counts and the specified blue-car highlighting behaviour.
+
+## 12. How to Run
+Run the following commands from the VS Code terminal inside the project root directory (`Emotion_Detection`):
+
+```powershell
+# 1. Navigate to the Task 1 folder
+cd internship_tasks\task1_car_colour_detection
+
+# 2. Install required dependencies
+python -m pip install -r requirements.txt
+
+# 3. Launch the Streamlit application
+python -m streamlit run app.py
