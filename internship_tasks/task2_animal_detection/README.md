@@ -1,165 +1,90 @@
-# Animal Detection and Classification System
+# Animal Detection Model — Internship Task 2
 
-## 1. Project Overview
+A Streamlit application for detecting supported animal categories in images and videos. It detects multiple animals per frame, labels the species, draws **red boxes around the project's carnivore categories** and displays a count summary.
 
-The **Animal Detection and Classification System** is a machine learning and computer vision project developed using Python. It is designed to detect and classify different animals in images and videos.
+## Important project/submission note
 
-The system can identify multiple animals in a single frame, distinguish between different animal species, and highlight carnivorous animals using red bounding boxes.
+This folder is intended to be placed inside the existing internship training repository, under `internship_tasks/`, as `task2_animal_detection/`. Do not submit it as an unrelated standalone project if the internship requires the task to extend the original training project. Keep the original Emotion Detection training code and connect this task through the same repository/application structure where appropriate.
 
-It also displays a pop-up message showing the total number of detected carnivorous animals.
+This implementation uses the pretrained YOLOv8 nano model with COCO classes (`yolov8n.pt`). It is a working baseline, **not a newly trained custom animal model**. The first run downloads the weights. It supports the COCO animal labels listed below; it cannot identify every species. Predictions depend on image quality, angle, lighting, object size and confidence threshold.
 
-The project provides a Graphical User Interface (GUI) that allows users to upload images or videos and view the detection results.
+## Features
 
-## 2. Objectives
+- Image upload and original-image preview.
+- Video upload and original-video preview.
+- Multiple supported animals detected in one image/frame.
+- Species name and confidence score.
+- Red boxes for the configured carnivore labels (`cat`, `dog`, `bear`); green boxes for other supported animal labels.
+- Summary of animal and carnivore detections.
+- Annotated image/video preview and download.
+- Adjustable confidence threshold.
 
-- To develop a machine learning model for animal detection.
-- To identify and classify different animal species.
-- To detect multiple animals in a single image or video frame.
-- To highlight carnivorous animals with red bounding boxes.
-- To display the number of detected carnivorous animals.
-- To provide a user-friendly GUI for image and video detection.
-- To display the input image or video along with the detection results.
+## Supported COCO animal labels
 
-## 3. Features
+`bird`, `cat`, `dog`, `horse`, `sheep`, `cow`, `elephant`, `bear`, `zebra`, `giraffe`.
 
-- **Image Detection:** Upload an image and detect animals present in it.
-- **Video Detection:** Upload a video and detect animals in its frames.
-- **Multiple Animal Detection:** Identify multiple animals within one frame.
-- **Species Classification:** Classify detected animals into different species.
-- **Carnivore Highlighting:** Highlight detected carnivorous animals using red bounding boxes.
-- **Carnivore Count:** Display a pop-up message showing the number of detected carnivorous animals.
-- **Preview:** Display the image or video after detection.
-- **GUI:** Simple interface for uploading images and videos.
+The carnivore grouping is a simplified project rule, not a complete biological taxonomy. Review or change `CARNIVORE_CLASSES` in `class_names.py` with your mentor's guidance.
 
-## 4. Technologies Used
+## Requirements
 
-- Python
-- OpenCV
-- NumPy
-- Machine Learning / Deep Learning
-- TensorFlow or PyTorch (depending on the model used)
-- Streamlit or Tkinter (depending on the GUI used)
+- Windows 10/11, macOS or Linux
+- Python 3.10 or 3.11 recommended
+- Internet connection on first launch to download YOLO weights
 
-## 5. Project Structure
-
-```text
-Animal_Detection/
-│
-├── app.py
-├── model_training.py
-├── animal_detection.py
-├── requirements.txt
-├── README.md
-│
-├── dataset/
-│   ├── train/
-│   └── validation/
-│
-├── models/
-│   └── trained_model
-│
-├── images/
-│   └── sample_animal.jpg
-│
-├── videos/
-│   └── sample_video.mp4
-│
-└── screenshots/
-```
-
-*Note: The folder structure is an example. Modify it according to your actual project files.*
-
-## 6. Working Procedure
-
-1. The user opens the application.
-2. The user selects image detection or video detection.
-3. The user uploads an image or video.
-4. The system processes the uploaded file using the trained model.
-5. The model detects animals and identifies their species.
-6. Multiple animals are detected within the same frame, if present.
-7. Carnivorous animals are highlighted using red bounding boxes.
-8. The system counts the detected carnivorous animals.
-9. A pop-up message displays the carnivore count.
-10. The final detection result is displayed in the GUI.
-
-## 7. Installation and Setup
-
-### Step 1: Clone the Repository
+## Setup (Windows / VS Code)
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_LINK
-```
-
-### Step 2: Open the Project Folder
-
-```bash
-cd Animal_Detection
-```
-
-### Step 3: Install Required Libraries
-
-```bash
+cd task2_animal_detection
+py -3.11 -m venv .venv
+.venv\\Scripts\\activate
+python -m pip install --upgrade pip
 pip install -r requirements.txt
-```
-
-### Step 4: Run the Application
-
-If the project uses Streamlit:
-
-```bash
 streamlit run app.py
 ```
 
-If the project uses Tkinter or a normal Python application:
+If `py -3.11` is not available, install Python 3.11 first. Do not use Python 3.13 for this project unless you have verified all ML packages install and run correctly.
 
-```bash
-python app.py
+## Project structure
+
+```text
+task2_animal_detection/
+├── app.py
+├── animal_detection.py
+├── carnivore_counter.py
+├── class_names.py
+├── video_detection.py
+├── utils.py
+├── requirements.txt
+└── README.md
 ```
 
-## 8. Input
+## How it works
 
-The system accepts:
+1. Streamlit receives an image or video from the user.
+2. YOLOv8 runs object detection on the image or each video frame.
+3. Detections outside the supported animal label list are ignored.
+4. The app draws bounding boxes and labels. Carnivore labels are red; other supported animal labels are green.
+5. The app displays the detection summary and provides an annotated output for preview/download.
 
-- Images: JPG, JPEG, PNG
-- Videos: MP4, AVI, and other supported video formats
+## Testing checklist
 
-## 9. Expected Output
+- Test with a clear image containing one supported animal.
+- Test with an image containing several supported animals.
+- Test with a cat/dog/bear image to verify the red-box and carnivore count behavior.
+- Test a short MP4 video with visible supported animals.
+- Test an image with no animals; the app should report zero detections.
+- Try multiple confidence thresholds and record false positives/false negatives.
 
-The application displays:
+Do not claim that all animals or all species are detected. Check the results manually before final submission.
 
-- Uploaded image or video preview.
-- Detected animals with bounding boxes.
-- Names of detected animal species.
-- Carnivorous animals highlighted in red.
-- Total number of detected carnivorous animals.
-- Final processed image or video preview.
+## Training-project integration
 
-## 10. Applications
+The task specification says to build on the original training project. This folder supplies the Animal Detection feature as an additional task module. The original training project files are not included or modified here because they were not supplied with this ZIP. Integrate this folder into the existing repository and update the main README/navigation so the relationship is clear. If your mentor requires actual shared model/data/code integration, connect it to the original project before submitting.
 
-- Wildlife monitoring.
-- Forest and animal conservation.
-- Zoo monitoring systems.
-- Wildlife research.
-- Animal behaviour analysis.
-- Automated animal identification.
+## Limitations and responsible use
 
-## 11. Future Scope
-
-- Improve animal detection accuracy.
-- Support more animal species.
-- Enable real-time animal detection using a webcam.
-- Improve detection in low-light conditions.
-- Add animal tracking in videos.
-- Develop a mobile application.
-
-## 12. Author
-
-**Priti Vijay Singh**
-
-B.E. Computer Science and Engineering (Data Science)
-
-**Internship:** InAmigos Foundation
-
-## 13. License
-
-This project is developed for educational and internship purposes.
+- This is a baseline detector, not a safety-critical wildlife or vehicle-monitoring system.
+- COCO contains a limited set of animal classes.
+- Small, blurry, partially hidden or unusual animals may be missed or misclassified.
+- The carnivore grouping is simplified and should be checked against the project's exact requirements.
+- Video summary values are detection counts across processed frames, not unique-animal counts. One animal visible in many frames may be counted repeatedly.
