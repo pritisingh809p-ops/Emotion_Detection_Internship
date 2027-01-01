@@ -1,105 +1,52 @@
-from pathlib import Path
 from collections import Counter
-import cv2
+from PIL import Image
+import numpy as np
 from ultralytics import YOLO
 
-# ----------------------------
-# Load YOLO Model
-# ----------------------------
-BASE_DIR = Path(__file__).resolve().parent
-MODEL_PATH = BASE_DIR / "models" / "yolov8n.pt"
+from class_names import ANIMAL_CLASSES, CARNIVORE_CLASSES
 
-model = YOLO(str(MODEL_PATH))
+class AnimalDetector:
+    def __init__(self, weights="yolov8n.pt"):
+        self.model = YOLO(weights)
 
-# ----------------------------
-# Animal classes from COCO
-# ----------------------------
-ANIMAL_CLASSES = [
-    "bird",
-    "cat",
-    "dog",
-    "horse",
-    "sheep",
-    "cow",
-    "elephant",
-    "bear",
-    "zebra",
-    "giraffe"
-]
+    def detect_image(self, image, confidence=0.35):
+        if isinstance(image, Image.Image):
+            rgb = np.array(image.convert("RGB"))
+        else:
+            rgb = np.asarray(image)
+        result = self.model.predict(source=rgb, conf=confidence, verbose=False)[0]
+        detections = []
+        annotated = rgb.copy()
 
-# ----------------------------
-# Carnivores
-# ----------------------------
-CARNIVORES = [
-    "cat",
-    "dog",
-    "bear"
-]
+        if result.boxes is not None:
+            for box in result.boxes:
+                class_id = int(box.cls.item())
+                name = self.model.names.get(class_id, str(class_id))
+                if name not in ANIMAL_CLASSES:
+                    continue
+                score = float(box.conf.item())
+                x1, y1, x2, y2 = map(int, box.xyxy[0].tolist())
+                is_carnivore = name in CARNIVORE_CLASSES
+                color = (235, 45, 45) if is_carnivore else (30, 180, 70)
+                label = f"{name} {score:.0%}"
+                # Draw directly with OpenCV for consistent rendering.
+                import cv2
+                cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 3)
+                cv2.putText(annotated, label, (x1, max(22, y1 - 8)),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.65, color, 2, cv2.LINE_AA)
+                detections.append({
+                    "name": name, "confidence": score,
+                    "type": "Carnivore" if is_carnivore else "Other animal",
+                    "box": (x1, y1, x2, y2)
+                })
+        return Image.fromarray(annotated), detections
 
-# ----------------------------
-# Animal Detection Function
-# ----------------------------
-def detect_animals(image):
-
-    results = model(image)
-
-    output = image.copy()
-
-    total_animals = 0
-    carnivore_count = 0
-    detected_animals = []
-
-    detection_details = []
-    confidence_scores = []
-    for result in results:
-
-        for box in result.boxes:
-
-            cls = int(box.cls[0])
-            label = model.names[cls]
-
-            if label not in ANIMAL_CLASSES:
-                continue
-
-            confidence = float(box.conf[0])
-            confidence_scores.append(confidence)
-            total_animals += 1
-            detected_animals.append(label)
-
-            detection_details.append({
-                "Animal": label.capitalize(),
-                "Confidence (%)": round(confidence * 100, 2)
-            })
-
-            x1, y1, x2, y2 = map(int, box.xyxy[0])
-
-            if label in CARNIVORES:
-                color = (0, 0, 255)
-                carnivore_count += 1
-            else:
-                color = (0, 255, 0)
-
-            cv2.rectangle(output, (x1, y1), (x2, y2), color, 2)
-
-            cv2.putText(
-                output,
-                f"{label} {confidence:.2f}",
-                (x1, y1 - 10),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
-                color,
-                2
-            )
-
-    animal_count = Counter(detected_animals)
-
-    return (
-        output,
-        total_animals,
-        carnivore_count,
-        detected_animals,
-        detection_details,
-        animal_count,
-        confidence_scores
-        
-    )
+    @staticmethod
+    def summarize(detections):
+        carnivores = [d for d in detections if d["type"] == "Carnivore"]
+        return {
+            "total": len(detections),
+            "carnivores": len(carnivores),
+            "other": len(detections) - len(carnivores),
+            "carnivore_names": sorted(set(d["name"] for d in carnivores))
+        }
